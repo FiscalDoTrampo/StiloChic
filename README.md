@@ -1,6 +1,6 @@
 # Stilo Chic by Flávia
 
-Aplicação web provisória para controle de condicionais, versão 0.1.1. Interface em português, feita em HTML, CSS e JavaScript sem dependências externas. Não há dados de clientes, credenciais nem chaves no repositório.
+Aplicação web provisória para controle de condicionais, versão 0.1.2. Interface em português, feita em HTML, CSS e JavaScript sem dependências externas. Não há dados de clientes, credenciais nem chaves no repositório.
 
 ## Executar
 
