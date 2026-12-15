@@ -30,10 +30,9 @@ function warning(){return error?'<div class="error screen-error" role="alert">'+
 function render(){updateMode();const el=$('content');
  if(page==='condicionais'){
   const abertas=data.Condicional.filter(x=>['PENDENTE','EM ANDAMENTO'].includes(x.Cond_status));
-  const total=abertas.reduce((v,x)=>v+Number(x.Cond_valortotal||0),0);
   const opts=[...new Set([...statuses,...data.Condicional.map(x=>x.Cond_status).filter(Boolean)])];
   el.innerHTML=pageHeader('Condicionais','Acompanhe as peças enviadas e seus retornos.','Nova condicional','Condicional')+warning()+
-  '<div class="stats"><div class="stat"><span>Total de condicionais</span><strong>'+data.Condicional.length+'</strong></div><div class="stat"><span>Em aberto</span><strong>'+abertas.length+'</strong></div><div class="stat"><span>Valor em aberto</span><strong>'+money(total)+'</strong></div></div>'+
+  '<div class="stats"><div class="stat"><span>Total de condicionais</span><strong>'+data.Condicional.length+'</strong></div><div class="stat"><span>Em aberto</span><strong>'+abertas.length+'</strong></div></div>'+
   '<section class="panel"><div class="toolbar">'+searchBox('cond-search','Buscar por cliente, código ou responsável')+'<select id="status-filter" aria-label="Filtrar por status"><option value="">Todos os status</option>'+opts.map(s=>'<option value="'+e(s)+'">'+e(statusNames[s]||s)+'</option>').join('')+'</select></div><div class="table-wrap"><table><thead><tr><th>Código / Cliente</th><th>Data</th><th>Saída</th><th>Retorno</th><th class="right">Peças</th><th class="right">Valor total</th><th>Status</th><th class="right">Ações</th></tr></thead><tbody id="cond-rows"></tbody></table></div><div class="table-footer" id="cond-count"></div></section>';
   $('cond-search').value=filters.condicionais.q;$('status-filter').value=filters.condicionais.status;renderCondRows();
   $('cond-search').addEventListener('input',ev=>{filters.condicionais.q=ev.target.value;renderCondRows()});
@@ -150,5 +149,4 @@ document.addEventListener('click',ev=>{const item=ev.target.closest('[data-page]
 window.addEventListener('hashchange',()=>{const target=location.hash.slice(1);if(target!==page&&!working)setPage(target)});
 window.addEventListener('storage',ev=>{if(mode==='local'&&ev.key===LOCAL&&!working){try{data=readLocal();error='';if(!$('editor').open)render()}catch(err){error=err.message;render()}}});
 try{data=readLocal();const saved=JSON.parse(localStorage.getItem(CONFIG)||'null');if(saved?.url&&saved?.key)config=saved}catch(err){error='Não foi possível carregar o armazenamento local: '+err.message}
-$('top-date').textContent=new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'long',year:'numeric'}).format(new Date());
 setPage(location.hash.slice(1)||'condicionais');
