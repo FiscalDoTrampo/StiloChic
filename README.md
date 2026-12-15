@@ -1,46 +1,34 @@
-# Stilo Chic by Flávia
+# Stilo Chic by Flávia — versão 0.2.0
 
-Aplicação web provisória para controle de condicionais, versão 0.1.2. Interface em português, feita em HTML, CSS e JavaScript sem dependências externas. Não há dados de clientes, credenciais nem chaves no repositório.
+Aplicação web simples, para uma pessoa, com HTML, CSS, JavaScript e PostgreSQL/Supabase. Sem servidor próprio e sem credenciais particulares embutidas no código.
+
+## Atualizar o banco existente
+
+1. Faça um backup do banco de dados.
+2. No SQL Editor do Supabase, execute o arquivo `stilo_chic_v2_vinculo_produtos.sql` inteiro. Ele é uma migração transacional e preserva as três tabelas originais e os registros antigos. Cria somente `public."CondicionalItens"` e acrescenta `Cond_itens_vinculados` ao cabeçalho.
+3. A migração detecta o único usuário em Authentication; se houver zero ou mais de um, a transação será revertida e será necessário informar explicitamente o UUID da conta autorizada na variável indicada no arquivo. As políticas RLS anteriores de Clientes, Produtos e Condicional são preservadas.
+4. Na interface, conecte-se ou clique em Configurações → Atualizar dados. Sem a migração, os dados anteriores continuam consultáveis e as condicionais históricas continuam editáveis, mas não é possível criar novas condicionais na nuvem.
+
+## Uso
+
+- Cadastre clientes e produtos normalmente.
+- Ao cadastrar uma condicional, selecione uma cliente e use **+ Produto**. Informe a quantidade e confira o preço unitário. Os totais são calculados automaticamente.
+- O preço do produto é copiado para o item e pode ser ajustado para aquela negociação; alterar o cadastro do produto posteriormente não altera a condicional.
+- Condicionais históricas mantêm os valores manuais até que sejam detalhadas com produtos. Depois que forem vinculadas, é obrigatório manter pelo menos um item.
+- O sistema impede excluir um produto vinculado e mantém o vínculo entre a cliente, a condicional e as peças.
+- O backend grava o cabeçalho e itens juntos pela função RPC `stilo_salvar_condicional`, com restrições de integridade e validação diferida dos totais.
+- O backup JSON inclui itens, mas a importação automática ainda não existe.
+
+## Conexão e sessão
+
+Em Configurações, informe a URL do projeto Supabase, a chave pública **publishable** ou **anon** e entre com seu e-mail e senha de Supabase Authentication. A primeira conexão após atualizar a versão pode exigir novo login. A URL, chave pública, e-mail e tokens de sessão ficam salvos no armazenamento do navegador e a sessão é restaurada e renovada automaticamente. A senha nunca é persistida. Use em dispositivo confiável; sair da conta apaga os tokens e mantém a configuração. A limpeza dos dados do navegador ou a expiração/revogação da sessão exigirá novo login. A troca de navegador/origem também exige configuração separada.
+
+Não coloque senhas ou chaves secret/service_role no repositório. A autenticação e as políticas RLS são a proteção real dos dados. O modo local é destinado apenas a testes e não sincroniza com o banco; quando há configuração salva, o sistema não volta silenciosamente ao modo local.
 
 ## Executar
 
-- Abra `index.html` no navegador, ou sirva a pasta em um servidor HTTP local (`python -m http.server 8000` e acesse `http://localhost:8000`).
-- Para hospedagem, publique os arquivos do repositório no GitHub Pages (Settings → Pages → Deploy from a branch → main → /(root)). Também pode ser servido em qualquer hospedagem estática que mantenha os arquivos na mesma pasta.
-- O modo local usa armazenamento do navegador. Não é compartilhado entre dispositivos; utilize dados fictícios para testar. O backup JSON é uma exportação de consulta; ainda não há importação automática.
+Abra `index.html` e os arquivos adjacentes (`app.js` e `style.css`) pelo navegador ou mediante servidor HTTP estático. No repositório do Site estes arquivos ficam em `dist/`; no GitHub Pages ficam na raiz.
 
-## Abas
+## Limites do escopo
 
-- **Condicionais:** cadastro, edição, exclusão com confirmação, busca e filtro de status. Cliente obrigatório, código automático, data, observação, peças, saída, retorno, responsável, entrega, valor total e status.
-- **Clientes:** código automático, nome, telefone/WhatsApp, busca, edição e exclusão. A exclusão é impedida se houver uma condicional vinculada.
-- **Produtos:** código, descrição, valor unitário, busca, edição e exclusão.
-- **Configurações:** conexão autenticada ao Supabase e exportação JSON.
-
-## Banco PostgreSQL/Supabase
-
-A interface chama a API Data REST do Supabase com os identificadores exatos do script original:
-
-| Tabela | Campos |
-| --- | --- |
-| public."Clientes" | Cli_codigo, Cli_nome, Cli_numero |
-| public."Produtos" | Pro_codigo, Pro_descricao, Pro_valor |
-| public."Condicional" | Cond_codigo, Cli_codigo, Cond_data, Cond_observacao, Cond_unpecas, Cond_saida, Cond_retorno, Cond_responsavel, Cond_entrega, Cond_valortotal, Cond_status |
-
-O navegador não se conecta diretamente ao SQL Server nem ao PostgreSQL por senha de banco. A estrutura original não inclui uma tabela de itens da condicional: quantidade e valor total são preenchidos manualmente, e o cadastro de produtos é independente. Os status sugeridos nesta versão são PENDENTE, EM ANDAMENTO, FINALIZADO e CANCELADO; outros status já existentes no banco também serão apresentados. Não há sincronização entre dados locais e o Supabase.
-
-### Ativar acesso ao banco real
-
-1. Confirme que as três tabelas do script PostgreSQL original existem no esquema public com as maiúsculas/minúsculas preservadas.
-2. No painel Supabase, crie os usuários autorizados na área Authentication. Não abra cadastro público.
-3. Revise as políticas de Row Level Security (RLS) e os privilégios das tabelas. O script original habilitou RLS sem políticas. O arquivo `supabase_acesso_exemplo.sql` é um **exemplo opcional**: substitua o UUID ilustrativo pelo UUID real do usuário autorizado e revise as políticas existentes antes de executar no SQL Editor. Ele não recria nem apaga tabelas. As políticas permitem a esse usuário gerenciar os três cadastros compartilhados.
-4. Em Configurações do aplicativo, informe a URL original do projeto (`https://...supabase.co`) e uma chave **publishable** ou **anon**. Entre com o e-mail e senha do usuário do Authentication. Nunca cole a chave service_role, secret ou senha do banco. Não adicione chaves ou clientes ao código-fonte.
-5. Valide a segurança testando as operações com uma conta autorizada e uma não autorizada, de preferência em um projeto de homologação, antes de cadastrar informações reais.
-
-A URL e a chave pública podem ser guardadas no armazenamento local do navegador após uma conexão bem-sucedida. A senha não é salva; os tokens existem apenas na memória e a sessão é encerrada ao recarregar a página. O modo local e a nuvem mantêm cadastros independentes. A leitura vazia não comprova que o RLS está configurado corretamente.
-
-Referências oficiais: [Segurança dos dados](https://supabase.com/docs/guides/database/secure-data), [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) e [Autenticação por senha](https://supabase.com/docs/guides/auth/passwords).
-
-## Limitações da versão provisória
-
-- Rascunho em modo local, não recomendado para dados pessoais reais.
-- Conexão remota depende de credenciais e políticas do seu projeto; nenhum acesso ao banco foi realizado ou validado sem esses dados.
-- Não há tabela de itens por condicional, autenticação no modo local, importação de backup, multiempresa, relatório ou instalador nesta versão.
+Não é um ERP: não há estoque, venda, pagamentos, controle de devolução por item ou múltiplos usuários. A exclusão de uma condicional também exclui seus itens. Realize backups do Supabase independentemente da exportação JSON.
