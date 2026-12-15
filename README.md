@@ -1,6 +1,6 @@
 # Stilo Chic by Flávia
 
-Aplicação web provisória para controle de condicionais, versão 0.1.0. Interface em português, feita em HTML, CSS e JavaScript sem dependências externas. Não há dados de clientes, credenciais nem chaves no repositório.
+Aplicação web provisória para controle de condicionais, versão 0.1.1. Interface em português, feita em HTML, CSS e JavaScript sem dependências externas. Não há dados de clientes, credenciais nem chaves no repositório.
 
 ## Executar
 
@@ -12,7 +12,8 @@ Aplicação web provisória para controle de condicionais, versão 0.1.0. Interf
 
 - **Condicionais:** cadastro, edição, exclusão com confirmação, busca e filtro de status. Cliente obrigatório, código automático, data, observação, peças, saída, retorno, responsável, entrega, valor total e status.
 - **Clientes:** código automático, nome, telefone/WhatsApp, busca, edição e exclusão. A exclusão é impedida se houver uma condicional vinculada.
-- **Configurações:** conexão autenticada ao Supabase, gerenciamento de produtos e exportação JSON.
+- **Produtos:** código, descrição, valor unitário, busca, edição e exclusão.
+- **Configurações:** conexão autenticada ao Supabase e exportação JSON.
 
 ## Banco PostgreSQL/Supabase
 
