@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#3d2837">
+<title>Stilo Chic · Condicionais</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="#condicionais" aria-label="Stilo Chic, início"><span class="brand-name">Stilo Chic</span><span class="brand-by">BY FLÁVIA</span></a>
+    <nav aria-label="Menu principal">
+      <button class="nav-item" data-page="condicionais" aria-current="page"><span class="nav-symbol">▤</span>Condicionais</button>
+      <button class="nav-item" data-page="clientes"><span class="nav-symbol">◉</span>Clientes</button>
+      <button class="nav-item" data-page="configuracoes"><span class="nav-symbol">◎</span>Configurações</button>
+    </nav>
+    <div class="sidebar-bottom"><span class="mode-dot" id="mode-dot"></span><span id="mode-label">Modo local</span><small id="version">Versão 0.1.0</small></div>
+  </aside>
+  <main id="main" tabindex="-1">
+    <header class="topline"><span>Gestão da loja</span><span id="top-date"></span></header>
+    <div class="content" id="content"></div>
+  </main>
+</div>
+<dialog id="editor" aria-labelledby="dialog-title">
+  <form id="edit-form">
+    <div class="dialog-head"><div><h2 id="dialog-title"></h2><p id="dialog-subtitle"></p></div><button type="button" class="close" id="close-editor" aria-label="Fechar">×</button></div>
+    <div class="dialog-body" id="dialog-fields"></div>
+    <div id="form-error" class="error" role="alert" hidden></div>
+    <div class="dialog-footer"><button class="btn secondary" type="button" id="cancel-editor">Cancelar</button><button class="btn primary" type="submit" id="save-editor">Salvar</button></div>
+  </form>
+</dialog>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title"><form method="dialog"><div class="dialog-head"><h2 id="confirm-title">Excluir registro?</h2></div><div class="dialog-body"><p id="confirm-text"></p></div><div class="dialog-footer"><button class="btn secondary" value="cancel" autofocus>Cancelar</button><button class="btn danger" value="delete">Excluir</button></div></form></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
