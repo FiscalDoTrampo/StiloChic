@@ -5,7 +5,7 @@ const emptyData=()=>({Clientes:[],Condicional:[],Produtos:[]});
 const LOCAL='stilo-chic:v1:data',CONFIG='stilo-chic:v1:config';
 const statuses=['PENDENTE','EM ANDAMENTO','FINALIZADO','CANCELADO'];
 const statusNames={'PENDENTE':'Pendente','EM ANDAMENTO':'Em andamento','FINALIZADO':'Finalizado','CANCELADO':'Cancelado'};
-const labels={clientes:'Clientes',condicionais:'Condicionais',configuracoes:'Configurações'};
+const labels={clientes:'Clientes',condicionais:'Condicionais',produtos:'Produtos',configuracoes:'Configurações'};
 const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const e=escapeHTML;
 const normal=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -41,6 +41,9 @@ function render(){updateMode();const el=$('content');
  }else if(page==='clientes'){
   el.innerHTML=pageHeader('Clientes','Cadastre e consulte as clientes da loja.','Nova cliente','Clientes')+warning()+'<section class="panel"><div class="toolbar">'+searchBox('cli-search','Buscar por nome, código ou telefone')+'</div><div class="table-wrap"><table><thead><tr><th>Código</th><th>Nome</th><th>Telefone / WhatsApp</th><th class="right">Ações</th></tr></thead><tbody id="cli-rows"></tbody></table></div><div class="table-footer" id="cli-count"></div></section>';
   $('cli-search').value=filters.clientes.q;renderCliRows();$('cli-search').addEventListener('input',ev=>{filters.clientes.q=ev.target.value;renderCliRows()});
+ }else if(page==='produtos'){
+  el.innerHTML=pageHeader('Produtos','Cadastre e consulte os produtos da loja.','Novo produto','Produtos')+warning()+'<section class="panel"><div class="toolbar">'+searchBox('prod-search','Buscar por código ou descrição')+'</div><div class="table-wrap"><table><thead><tr><th>Código</th><th>Descrição</th><th class="right">Valor</th><th class="right">Ações</th></tr></thead><tbody id="prod-rows"></tbody></table></div><div class="table-footer" id="prod-count"></div></section>';
+ $('prod-search').value=filters.produtos.q;renderProdRows();$('prod-search').addEventListener('input',ev=>{filters.produtos.q=ev.target.value;renderProdRows()});
  }else renderSettings();
 }
 function renderCondRows(){if(!$('cond-rows'))return;
@@ -57,15 +60,13 @@ function renderProdRows(){if(!$('prod-rows'))return;const q=filters.produtos.q;c
  $('prod-count').textContent=rowsCount(result.length)+(q?' de '+data.Produtos.length:'');
 }
 function renderSettings(){
- const el=$('content');el.innerHTML=pageHeader('Configurações','Gerencie os produtos e a conexão com o banco de dados.')+warning()+
+ const el=$('content');el.innerHTML=pageHeader('Configurações','Gerencie a conexão com o banco de dados e os backups.')+warning()+
  '<div class="settings-grid"><section class="panel"><div class="panel-title"><div><h2>Banco de dados</h2><p>Armazenamento e acesso aos cadastros.</p></div><span class="status '+(mode==='cloud'?'finalizado':'pendente')+'">'+(mode==='cloud'?'Supabase':'Local')+'</span></div><div class="settings-body">'+
  '<p class="notice '+(mode==='cloud'?'success-note':'')+'">'+(mode==='cloud'?'Sessão autenticada. Os cadastros estão sendo consultados no Supabase. As permissões são definidas pelas políticas RLS do banco.':'Você está no modo local. Os cadastros ficam neste navegador, não no banco SQL. Use apenas para testes nesta versão.')+'</p>'+
  '<form id="connection-form"><div class="form-grid"><label class="wide">URL do projeto Supabase<input id="project-url" type="url" placeholder="https://seu-projeto.supabase.co" value="'+e(config.url)+'" '+(mode==='cloud'?'readonly':'')+'></label><label class="wide">Chave pública (publishable ou anon)<input id="project-key" type="password" autocomplete="off" placeholder="Chave pública do projeto" value="'+e(config.key)+'" '+(mode==='cloud'?'readonly':'')+'><span class="hint">Nunca utilize a chave secreta, service_role ou a senha do banco.</span></label></div>'+
  (mode==='cloud'?'<div class="settings-actions"><button class="btn secondary" id="cloud-refresh" type="button">Atualizar dados</button><button class="btn secondary" id="cloud-disconnect" type="button">Sair e usar modo local</button></div>':'<div class="credentials"><h3>Entrar no Supabase</h3><div class="form-grid"><label>E-mail<input id="login-email" type="email" autocomplete="username" placeholder="Seu e-mail"></label><label>Senha<input id="login-password" type="password" autocomplete="current-password" placeholder="Senha de acesso"></label></div><div class="settings-actions"><button class="btn primary" type="submit" id="cloud-connect">Conectar</button></div></div>')+
  '<div class="settings-status" id="connection-status" role="status"></div></form></div></section>'+
- '<section class="panel product-panel"><div class="panel-title"><div><h2>Produtos</h2><p>Cadastro de descrição e valor unitário.</p></div><button class="btn primary" data-action="new" data-table="Produtos">+ Novo produto</button></div><div class="toolbar">'+searchBox('prod-search','Buscar por código ou descrição')+'</div><div class="table-wrap"><table><thead><tr><th>Código</th><th>Descrição</th><th class="right">Valor</th><th class="right">Ações</th></tr></thead><tbody id="prod-rows"></tbody></table></div><div class="table-footer" id="prod-count"></div></section>'+
  '<section class="panel"><div class="panel-title"><div><h2>Backup</h2><p>Exportar os registros atualmente carregados em JSON.</p></div><button class="btn secondary" id="export-data" type="button">Exportar backup</button></div></section></div>';
- $('prod-search').value=filters.produtos.q;renderProdRows();$('prod-search').addEventListener('input',ev=>{filters.produtos.q=ev.target.value;renderProdRows()});
  $('connection-form').addEventListener('submit',connect);
  $('cloud-disconnect')?.addEventListener('click',disconnect);
  $('cloud-refresh')?.addEventListener('click',async()=>{try{await reloadCloud();render();toast('Dados atualizados.')}catch(err){toast(err.message,true)}});
