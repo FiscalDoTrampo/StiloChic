@@ -4,8 +4,11 @@ const tables={Clientes:'Cli_codigo',Condicional:'Cond_codigo',Produtos:'Pro_codi
 const baseTables=['Clientes','Condicional','Produtos'];
 const emptyData=()=>({Clientes:[],Condicional:[],Produtos:[],CondicionalItens:[]});
 const LOCAL='stilo-chic:v1:data',CONFIG='stilo-chic:v1:config',AUTH='stilo-chic:v2:session';
-const statuses=['PENDENTE','EM ANDAMENTO','FINALIZADO','CANCELADO'];
-const statusNames={'PENDENTE':'Pendente','EM ANDAMENTO':'Em andamento','FINALIZADO':'Finalizado','CANCELADO':'Cancelado'};
+const openStatuses=['EM ANDAMENTO','ENTREGAR HOJE','PENDENTE'];
+const closedStatuses=['FINALIZADO','CANCELADO'];
+const statuses=[...openStatuses,...closedStatuses];
+const statusNames={'PENDENTE':'Pendente','EM ANDAMENTO':'Em andamento','ENTREGAR HOJE':'Entregar hoje','FINALIZADO':'Finalizado','CANCELADO':'Cancelado'};
+const editorStatuses=['AUTOMATICO',...closedStatuses];
 const labels={clientes:'Clientes',condicionais:'Condicionais',produtos:'Produtos',configuracoes:'Configurações'};
 const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const e=escapeHTML;
@@ -13,6 +16,19 @@ const normal=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').to
 const money=v=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(v)||0);
 const displayDate=v=>v&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'):'—';
 const today=()=>{const n=new Date();return [n.getFullYear(),String(n.getMonth()+1).padStart(2,'0'),String(n.getDate()).padStart(2,'0')].join('-')};
+// Datas do PostgreSQL são dias civis (YYYY-MM-DD). Comparar as strings evita a conversão para UTC.
+function conditionalStatus(row,day=today()){
+ if(closedStatuses.includes(row.Cond_status))return row.Cond_status;
+ const due=row.Cond_retorno;
+ if(typeof due!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(due))return 'PENDENTE';
+ return due>day?'EM ANDAMENTO':due===day?'ENTREGAR HOJE':'PENDENTE';
+}
+// O status do dia é derivado na interface. Mantém o CHECK já instalado no Supabase.
+function storedConditionalStatus(row,day=today()){
+ const status=conditionalStatus(row,day);
+ return status==='ENTREGAR HOJE'?'EM ANDAMENTO':status;
+}
+let lastStatusDate=today();
 let data=emptyData(), config={url:'',key:'',email:''}, session=null, refreshing=null, mode='local', schemaReady=true, schemaError='', page='condicionais', editing=null, working=false, error='', toastTimer;
 const filters={condicionais:{q:'',status:''},clientes:{q:''},produtos:{q:''}};
 function readLocal(){const raw=localStorage.getItem(LOCAL);if(!raw)return emptyData();const p=JSON.parse(raw);for(const table of baseTables){if(!Array.isArray(p[table]))throw Error('Arquivo local inválido.');}if(p.CondicionalItens==null)p.CondicionalItens=[];if(!Array.isArray(p.CondicionalItens))throw Error('Arquivo local inválido.');return p}
@@ -33,10 +49,9 @@ function rowsCount(n){return n+' '+(n===1?'registro':'registros')}
 function warning(){return (mode==='offline'||mode==='connecting'?'<div class="notice">Conecte-se ao Supabase em Configurações para consultar ou alterar registros.</div>':'')+(mode==='cloud'&&!schemaReady?'<div class="notice"><strong>Vínculo de produtos ainda indisponível.</strong> '+e(schemaError||'Execute a migração 0.2.0 no SQL Editor e atualize os dados.')+'</div>':'')+(error?'<div class="error screen-error" role="alert">'+e(error)+'</div>':'')}
 function render(){updateMode();const el=$('content');
  if(page==='condicionais'){
-  const abertas=data.Condicional.filter(x=>['PENDENTE','EM ANDAMENTO'].includes(x.Cond_status));
-  const opts=[...new Set([...statuses,...data.Condicional.map(x=>x.Cond_status).filter(Boolean)])];
+  const opts=statuses;
   el.innerHTML=pageHeader('Condicionais','Acompanhe as peças enviadas e seus retornos.','Nova condicional','Condicional')+warning()+
-  '<div class="stats"><div class="stat"><span>Total de condicionais</span><strong>'+data.Condicional.length+'</strong></div><div class="stat"><span>Em aberto</span><strong>'+abertas.length+'</strong></div></div>'+
+  '<div class="stats conditional-stats"><div class="stat"><span>Total de condicionais</span><strong id="stat-total">0</strong></div><div class="stat"><span>Em aberto</span><strong id="stat-open">0</strong></div><div class="stat"><span>Entregar hoje</span><strong id="stat-due">0</strong></div><div class="stat"><span>Pendentes</span><strong id="stat-overdue">0</strong></div></div>'+
   '<section class="panel"><div class="toolbar">'+searchBox('cond-search','Buscar por cliente, código ou responsável')+'<select id="status-filter" aria-label="Filtrar por status"><option value="">Todos os status</option>'+opts.map(s=>'<option value="'+e(s)+'">'+e(statusNames[s]||s)+'</option>').join('')+'</select></div><div class="table-wrap"><table><thead><tr><th>Código / Cliente</th><th>Data</th><th>Saída</th><th>Retorno</th><th class="right">Peças</th><th class="right">Valor total</th><th>Status</th><th class="right">Ações</th></tr></thead><tbody id="cond-rows"></tbody></table></div><div class="table-footer" id="cond-count"></div></section>';
   $('cond-search').value=filters.condicionais.q;$('status-filter').value=filters.condicionais.status;renderCondRows();
   $('cond-search').addEventListener('input',ev=>{filters.condicionais.q=ev.target.value;renderCondRows()});
@@ -49,9 +64,15 @@ function render(){updateMode();const el=$('content');
  $('prod-search').value=filters.produtos.q;renderProdRows();$('prod-search').addEventListener('input',ev=>{filters.produtos.q=ev.target.value;renderProdRows()});
  }else renderSettings();
 }
-function renderCondRows(){if(!$('cond-rows'))return;
- const f=filters.condicionais;const result=data.Condicional.filter(x=>(!f.status||x.Cond_status===f.status)&&normal([x.Cond_codigo,client(x.Cli_codigo)?.Cli_nome,x.Cond_responsavel,x.Cond_entrega].join(' ')).includes(normal(f.q))).sort((a,b)=>String(b.Cond_data).localeCompare(String(a.Cond_data))||Number(b.Cond_codigo)-Number(a.Cond_codigo));
- $('cond-rows').innerHTML=result.length?result.map(x=>'<tr><td><span class="cell-main">'+e(client(x.Cli_codigo)?.Cli_nome||'Cliente #'+x.Cli_codigo)+'</span><span class="cell-sub">#'+e(x.Cond_codigo)+(x.Cond_itens_vinculados?' · '+linkedItems(x.Cond_codigo).length+' produto(s)':' · Histórico manual')+'</span></td><td>'+displayDate(x.Cond_data)+'</td><td>'+displayDate(x.Cond_saida)+'</td><td>'+displayDate(x.Cond_retorno)+'</td><td class="right">'+e(x.Cond_unpecas)+'</td><td class="right cell-main">'+money(x.Cond_valortotal)+'</td><td>'+tableStatus(x.Cond_status)+'</td><td>'+actions('Condicional',x.Cond_codigo)+'</td></tr>').join(''):emptyRow(f.q||f.status?'Nenhum resultado':'Nenhuma condicional cadastrada',8,f.q||f.status?'Tente alterar a busca ou os filtros.':'Cadastre uma condicional para começar a controlar as saídas.',f.q||f.status?null:'Condicional','▤');
+function renderCondRows(day=today()){if(!$('cond-rows'))return;
+ const counts=Object.fromEntries(statuses.map(s=>[s,0]));
+ for(const x of data.Condicional)counts[conditionalStatus(x,day)]++;
+ $('stat-total').textContent=data.Condicional.length;
+ $('stat-open').textContent=openStatuses.reduce((n,s)=>n+counts[s],0);
+ $('stat-due').textContent=counts['ENTREGAR HOJE'];
+ $('stat-overdue').textContent=counts.PENDENTE;
+ const f=filters.condicionais;const result=data.Condicional.filter(x=>(!f.status||conditionalStatus(x,day)===f.status)&&normal([x.Cond_codigo,client(x.Cli_codigo)?.Cli_nome,x.Cond_responsavel,x.Cond_entrega].join(' ')).includes(normal(f.q))).sort((a,b)=>String(b.Cond_data).localeCompare(String(a.Cond_data))||Number(b.Cond_codigo)-Number(a.Cond_codigo));
+ $('cond-rows').innerHTML=result.length?result.map(x=>'<tr><td><span class="cell-main">'+e(client(x.Cli_codigo)?.Cli_nome||'Cliente #'+x.Cli_codigo)+'</span><span class="cell-sub">#'+e(x.Cond_codigo)+(x.Cond_itens_vinculados?' · '+linkedItems(x.Cond_codigo).length+' produto(s)':' · Histórico manual')+'</span></td><td>'+displayDate(x.Cond_data)+'</td><td>'+displayDate(x.Cond_saida)+'</td><td>'+(x.Cond_retorno?displayDate(x.Cond_retorno):'<span class="muted">Sem data de retorno</span>')+'</td><td class="right">'+e(x.Cond_unpecas)+'</td><td class="right cell-main">'+money(x.Cond_valortotal)+'</td><td>'+tableStatus(conditionalStatus(x,day))+'</td><td>'+actions('Condicional',x.Cond_codigo)+'</td></tr>').join(''):emptyRow(f.q||f.status?'Nenhum resultado':'Nenhuma condicional cadastrada',8,f.q||f.status?'Tente alterar a busca ou os filtros.':'Cadastre uma condicional para começar a controlar as saídas.',f.q||f.status?null:'Condicional','▤');
  $('cond-count').textContent=rowsCount(result.length)+(f.q||f.status?' de '+data.Condicional.length:'');
 }
 function renderCliRows(){if(!$('cli-rows'))return;const q=filters.clientes.q;const result=data.Clientes.filter(x=>normal([x.Cli_codigo,x.Cli_nome,x.Cli_numero].join(' ')).includes(normal(q))).sort((a,b)=>String(a.Cli_nome).localeCompare(String(b.Cli_nome),'pt-BR'));
@@ -90,11 +111,11 @@ function openEditor(table,id){if(working||!writable())return;
  if(table==='Produtos')body=field('Descrição'+required,'Pro_descricao','text',x.Pro_descricao,'required maxlength="200"',true)+field('Valor unitário (R$)'+required,'Pro_valor','number',x.Pro_valor??'0','required min="0" max="9999999999.99" step="0.01"',true);
  if(table==='Condicional'){
  const customerOpts=data.Clientes.slice().sort((a,b)=>String(a.Cli_nome).localeCompare(String(b.Cli_nome),'pt-BR')).map(c=>'<option value="'+e(c.Cli_codigo)+'" '+(String(c.Cli_codigo)===String(x.Cli_codigo)?'selected':'')+'>'+e(c.Cli_nome)+' (#'+e(c.Cli_codigo)+')</option>').join('');
- const state=x.Cond_status||'PENDENTE';const opts=[...new Set([...statuses,state])];
+ const state=closedStatuses.includes(x.Cond_status)?x.Cond_status:'AUTOMATICO';
  body='<label class="wide"><span>Cliente'+required+'</span><select name="Cli_codigo" required><option value="">Selecione uma cliente</option>'+customerOpts+'</select></label>'+
  field('Data'+required,'Cond_data','date',x.Cond_data||today(),'required')+
- '<label><span>Status'+required+'</span><select name="Cond_status" required>'+opts.map(s=>'<option value="'+e(s)+'" '+(state===s?'selected':'')+'>'+e(statusNames[s]||s)+'</option>').join('')+'</select></label>'+
- field('Data de saída','Cond_saida','date',x.Cond_saida)+field('Data de retorno','Cond_retorno','date',x.Cond_retorno)+
+ '<label><span>Status'+required+'</span><select name="Cond_status" required>'+editorStatuses.map(s=>'<option value="'+e(s)+'" '+(state===s?'selected':'')+'>'+e(s==='AUTOMATICO'?'Automático pelo prazo':statusNames[s])+'</option>').join('')+'</select><span id="cond-status-preview" aria-live="polite"></span></label>'+
+ field('Data de saída','Cond_saida','date',x.Cond_saida)+field('Data prevista de retorno'+(row?'':required),'Cond_retorno','date',x.Cond_retorno,row?'':'required')+
  '<div class="wide" id="items-editor"></div>'+
  '<div class="wide form-grid" id="cond-totals">'+
  field('Quantidade de peças','Cond_unpecas','number',x.Cond_unpecas??'0','required min="0" max="2147483647" step="1"')+
@@ -102,7 +123,22 @@ function openEditor(table,id){if(working||!writable())return;
  field('Responsável','Cond_responsavel','text',x.Cond_responsavel,'maxlength="150"')+field('Entrega','Cond_entrega','text',x.Cond_entrega,'maxlength="150"')+
  '<label class="wide">Observação<textarea name="Cond_observacao" placeholder="Informações adicionais">'+e(x.Cond_observacao)+'</textarea></label>';
  }
- $('dialog-fields').innerHTML='<div class="form-grid">'+body+'</div>';if(table==='Condicional'){editing.manualTotals={quantity:x.Cond_unpecas??0,value:x.Cond_valortotal??0};renderItems();$('items-editor').addEventListener('click',itemClick);$('items-editor').addEventListener('change',itemChange);$('items-editor').addEventListener('input',itemInput);}$('form-error').hidden=true;$('editor').showModal();
+ $('dialog-fields').innerHTML='<div class="form-grid">'+body+'</div>';if(table==='Condicional'){editing.manualTotals={quantity:x.Cond_unpecas??0,value:x.Cond_valortotal??0};renderItems();const form=$('edit-form');form.elements.Cond_status.addEventListener('change',()=>updateStatusPreview());form.elements.Cond_retorno.addEventListener('input',()=>updateStatusPreview());form.elements.Cond_retorno.addEventListener('change',()=>updateStatusPreview());updateStatusPreview();$('items-editor').addEventListener('click',itemClick);$('items-editor').addEventListener('change',itemChange);$('items-editor').addEventListener('input',itemInput);}$('form-error').hidden=true;$('editor').showModal();
+}
+function updateStatusPreview(day=today()){
+ const el=$('cond-status-preview');if(!el)return;
+ const form=$('edit-form'),choice=form.elements.Cond_status.value,due=form.elements.Cond_retorno.value;
+ if(choice==='AUTOMATICO'&&!due){
+  el.innerHTML=editing?.id==null?'<span class="hint">Informe a data de retorno.</span>':tableStatus('PENDENTE')+' <span class="hint">Sem data de retorno.</span>';
+  return;
+ }
+ el.innerHTML=tableStatus(conditionalStatus({Cond_status:choice,Cond_retorno:due},day));
+}
+function refreshDateStatus(){
+ const day=today();if(day===lastStatusDate)return;
+ lastStatusDate=day;
+ if(page==='condicionais')renderCondRows(day);
+ if($('editor').open&&editing?.table==='Condicional')updateStatusPreview(day);
 }
 function canLink(){return mode==='local'||schemaReady}
 function calcItems(items){
@@ -149,7 +185,9 @@ function getPayload(table,form){const f=new FormData(form), val=k=>String(f.get(
  const cli=client(val('Cli_codigo'));if(!cli)throw Error('Selecione uma cliente válida.');
  const out={Cli_codigo:cli.Cli_codigo,Cond_data:val('Cond_data'),Cond_observacao:opt('Cond_observacao'),Cond_unpecas:Number(val('Cond_unpecas')),Cond_saida:opt('Cond_saida'),Cond_retorno:opt('Cond_retorno'),Cond_responsavel:opt('Cond_responsavel'),Cond_entrega:opt('Cond_entrega'),Cond_valortotal:Number(val('Cond_valortotal')),Cond_status:val('Cond_status')};
  if(out.Cond_saida&&out.Cond_retorno&&out.Cond_retorno<out.Cond_saida)throw Error('A data de retorno não pode ser anterior à saída.');
- if(!statuses.includes(out.Cond_status))throw Error('Selecione um status válido.');
+  if(editing.id==null&&!out.Cond_retorno)throw Error('Informe a data prevista de retorno.');
+  if(!editorStatuses.includes(out.Cond_status))throw Error('Selecione um status válido.');
+  out.Cond_status=storedConditionalStatus(out);
  if(!editing.items.length&&!editing.legacy)throw Error('Adicione pelo menos um produto à condicional.');
  if(editing.items.length){
   if(!canLink())throw Error('Atualize a estrutura do banco para vincular produtos.');
@@ -255,3 +293,8 @@ try{
 }catch(err){error='Não foi possível carregar a configuração salva: '+err.message;mode='offline'}
 
 setPage(mode==='offline'&&!session?'configuracoes':location.hash.slice(1)||'condicionais');if(session)restoreCloud();
+// Recalcula na virada do dia mesmo com a página aberta, sem gravar no banco.
+// O retorno à aba também atualiza após suspensão do dispositivo/navegador.
+setInterval(refreshDateStatus,1000);
+window.addEventListener('focus',refreshDateStatus);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDateStatus()});

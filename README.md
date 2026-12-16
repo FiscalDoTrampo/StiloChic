@@ -1,8 +1,24 @@
-# Stilo Chic by Flávia — versão 0.2.0
+# Stilo Chic by Flávia — versão 0.2.1
 
 Aplicação web simples, para uma pessoa, com HTML, CSS, JavaScript e PostgreSQL/Supabase. Sem servidor próprio e sem credenciais particulares embutidas no código.
 
-## Atualizar o banco existente
+## Versão 0.2.1 — Prazos automáticos
+
+A data local do computador ou celular é comparada à data prevista de retorno, sem conversão para UTC:
+
+| Data atual | Status |
+|---|---|
+| Antes do retorno | Em andamento |
+| No dia do retorno | Entregar hoje |
+| Depois do retorno | Pendente |
+
+Escolha **Automático pelo prazo** para acompanhar a condicional. **Finalizado** e **Cancelado** são situações manuais que prevalecem sobre o prazo até que o usuário reabra o registro explicitamente. Novos lançamentos exigem data de retorno. Registros antigos sem retorno aparecem como pendentes, para revisão, sem impedir o encerramento manual.
+
+Os indicadores, a listagem, o filtro e a prévia no formulário usam a mesma regra. O aplicativo recalcula ao abrir, na virada do dia e ao voltar para a aba. A data/hora e o fuso do dispositivo precisam estar corretos.
+
+Não é necessário executar outro SQL para atualizar da versão 0.2.0. Os estados automáticos são calculados na interface, sem atualizar em massa os registros. O campo `Cond_status` conserva os valores aceitos pela restrição já instalada; na gravação de uma condicional que vence hoje, o banco recebe `EM ANDAMENTO`, e a interface apresenta **Entregar hoje**. Uma consulta SQL direta desse campo não representa necessariamente o estado atual por prazo. Os encerramentos manuais ficam gravados normalmente.
+
+## Atualizar o banco existente (apenas se ainda não tiver a migração 0.2.0)
 
 1. Faça um backup do banco de dados.
 2. No SQL Editor do Supabase, execute o arquivo `stilo_chic_v2_vinculo_produtos.sql` inteiro. Ele é uma migração transacional e preserva as três tabelas originais e os registros antigos. Cria somente `public."CondicionalItens"` e acrescenta `Cond_itens_vinculados` ao cabeçalho.
@@ -32,3 +48,7 @@ Abra `index.html` e os arquivos adjacentes (`app.js` e `style.css`) pelo navegad
 ## Limites do escopo
 
 Não é um ERP: não há estoque, venda, pagamentos, controle de devolução por item ou múltiplos usuários. A exclusão de uma condicional também exclui seus itens. Realize backups do Supabase independentemente da exportação JSON.
+
+## Teste da lógica de prazos
+
+Execute `node --test tests/status_dates.test.cjs` (Node.js 18+). O teste usa o código da interface, um relógio local controlado e simulações do DOM e da RPC; não usa registros reais do Supabase.
